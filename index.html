@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Access Panel</title>
+  <style>
+    :root {
+      --main: #00ff7b;
+      --soft: #b8ffd7;
+      --bg: #020403;
+      --panel: rgba(0, 12, 7, 0.86);
+      --line: rgba(0, 255, 123, 0.42);
+      --glow: rgba(0, 255, 123, 0.24);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Consolas, Monaco, monospace; }
+    body { min-height: 100vh; background: var(--bg); color: var(--main); overflow: hidden; }
+    canvas { position: fixed; inset: 0; z-index: 0; background: radial-gradient(circle at center, #07150f 0%, var(--bg) 58%, #000 100%); }
+
+    .scanlines { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(255,255,255,.03), rgba(255,255,255,.03) 1px, transparent 1px, transparent 4px); }
+    .wrap { position: relative; z-index: 3; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .window { width: min(980px, 94vw); border: 1px solid var(--line); background: var(--panel); box-shadow: 0 0 26px var(--glow), inset 0 0 24px rgba(0,255,123,.07); backdrop-filter: blur(8px); border-radius: 18px; overflow: hidden; animation: popIn 650ms ease both; }
+    .topbar { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 15px; border-bottom: 1px solid var(--line); background: rgba(0, 30, 17, .58); flex-wrap: wrap; }
+    .dot { width: 11px; height: 11px; border-radius: 999px; background: var(--main); box-shadow: 0 0 12px var(--main); opacity: .85; }
+    .title { margin-left: 8px; font-size: 13px; letter-spacing: 1px; opacity: .82; margin-right: auto; }
+    .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .top-actions button { width: auto; padding: 9px 12px; font-size: 12px; }
+    .content { padding: 30px; }
+    .glitch { position: relative; font-size: clamp(30px, 5.5vw, 62px); line-height: 1; letter-spacing: 3px; text-shadow: 0 0 12px var(--main); animation: glitchMove 1.6s infinite steps(2, end); }
+    .glitch::before, .glitch::after { content: attr(data-text); position: absolute; inset: 0; opacity: .75; }
+    .glitch::before { color: #22ffd0; transform: translate(2px, -2px); clip-path: inset(0 0 45% 0); animation: glitchCut 1.1s infinite linear alternate-reverse; }
+    .glitch::after { color: #b4ff00; transform: translate(-2px, 2px); clip-path: inset(55% 0 0 0); animation: glitchCut 850ms infinite linear alternate; }
+    .type-text { min-height: 22px; margin: 18px 0 24px; color: var(--soft); letter-spacing: 1px; text-shadow: 0 0 8px var(--glow); }
+
+    input, select, button, textarea { width: 100%; border: 1px solid var(--line); background: rgba(0,0,0,.58); color: var(--main); padding: 14px 15px; border-radius: 12px; outline: none; font-size: 15px; box-shadow: inset 0 0 12px rgba(0,255,123,.06); }
+    input:focus, select:focus, textarea:focus { box-shadow: 0 0 16px var(--glow), inset 0 0 12px rgba(0,255,123,.08); }
+    button { cursor: pointer; font-weight: 800; letter-spacing: 1px; background: linear-gradient(135deg, rgba(0,255,123,.18), rgba(0,0,0,.75)); transition: transform .16s ease, box-shadow .16s ease; }
+    button:hover { transform: translateY(-2px); box-shadow: 0 0 22px var(--glow); }
+    textarea { min-height: 90px; resize: vertical; }
+    .login-form, .panel-form, .modal-row { display: grid; gap: 12px; }
+    .login-form { max-width: 420px; margin-top: 6px; }
+    .hint, .status { margin-top: 12px; font-size: 13px; color: var(--soft); opacity: .82; }
+    .error { color: #ff4d6d; text-shadow: 0 0 10px rgba(255,77,109,.7); }
+    .hidden { display: none; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 24px; }
+    .card { min-height: 145px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 20, 12, .72); padding: 18px; box-shadow: inset 0 0 18px rgba(0,255,123,.05); position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; inset: -70px; background: radial-gradient(circle, var(--glow), transparent 55%); transform: translate(-35%, -35%); }
+    .card > * { position: relative; z-index: 1; }
+    .card h3 { font-size: 18px; margin-bottom: 10px; text-shadow: 0 0 9px var(--main); }
+    .card p { color: var(--soft); font-size: 13px; line-height: 1.5; opacity: .86; }
+    .terminal { margin-top: 20px; padding: 16px; min-height: 130px; border: 1px solid var(--line); border-radius: 14px; background: rgba(0,0,0,.62); color: var(--soft); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow: auto; max-height: 190px; }
+
+    .modal-backdrop { position: fixed; inset: 0; z-index: 20; display: none; place-items: center; background: rgba(0,0,0,.72); backdrop-filter: blur(7px); padding: 20px; }
+    .modal-backdrop.show { display: grid; }
+    .modal { width: min(760px, 95vw); max-height: 86vh; overflow: auto; border: 1px solid var(--line); border-radius: 18px; background: rgba(0,10,6,.96); box-shadow: 0 0 32px var(--glow); padding: 22px; animation: popIn 260ms ease both; }
+    .modal h2 { margin-bottom: 12px; text-shadow: 0 0 10px var(--main); }
+    .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+    .modal-actions button { width: auto; min-width: 140px; }
+    .close-btn { border-color: rgba(255,77,109,.55); color: #ff6b86; }
+    .small-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .webhook-list { display: grid; gap: 10px; margin-top: 12px; }
+    .webhook-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: rgba(0,0,0,.45); font-size: 13px; word-break: break-all; }
+    .preview-box { margin-top: 12px; border-left: 5px solid var(--main); background: rgba(0,0,0,.55); border-radius: 12px; padding: 14px; color: #d6ffe6; }
+    .folder-pill { display:inline-flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:rgba(0,0,0,.45); cursor:pointer; }
+    .folder-pill.active { box-shadow:0 0 16px var(--glow); background:rgba(0,255,123,.12); }
+
+    @media (max-width: 620px) { .small-row { grid-template-columns: 1fr; } .content { padding: 22px; } }
+    @keyframes popIn { from { opacity:0; transform:scale(.94) translateY(18px); filter:blur(8px); } to { opacity:1; transform:scale(1) translateY(0); filter:blur(0); } }
+    @keyframes glitchMove { 0%,100%{transform:translate(0)} 12%{transform:translate(-2px,1px)} 13%{transform:translate(2px,-1px)} 37%{transform:skewX(8deg)} 38%{transform:skewX(0)} 72%{transform:translate(1px,2px)} 73%{transform:translate(-1px,-2px)} }
+    @keyframes glitchCut { 0%{clip-path:inset(4% 0 70% 0)} 20%{clip-path:inset(28% 0 46% 0)} 40%{clip-path:inset(62% 0 12% 0)} 60%{clip-path:inset(18% 0 60% 0)} 80%{clip-path:inset(74% 0 8% 0)} 100%{clip-path:inset(42% 0 36% 0)} }
+  </style>
+</head>
+<body>
+  <canvas id="matrix"></canvas>
+  <div class="scanlines"></div>
+
+  <main class="wrap">
+    <section id="loginWindow" class="window">
+      <div class="topbar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">SECURE_LOGIN.exe</span></div>
+      <div class="content">
+        <h1 class="glitch" data-text="ACCESS PANEL">ACCESS PANEL</h1>
+        <div id="typing" class="type-text"></div>
+        <form class="login-form" id="loginForm">
+          <input id="password" type="password" placeholder="Passwort eingeben" autocomplete="off" />
+          <button type="submit">EINLOGGEN</button>
+        </form>
+        <p id="loginStatus" class="status"></p>
+      </div>
+    </section>
+
+    <section id="dashboard" class="window hidden">
+      <div class="topbar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="title">CONTROL_CENTER.sys</span>
+        <div class="top-actions">
+          <button onclick="openSettings()">EINSTELLUNGEN</button>
+          <button onclick="openFolders()">ORDNER ERSTELLEN</button>
+        </div>
+      </div>
+      <div class="content">
+        <h1 class="glitch" data-text="CONTROL CENTER">CONTROL CENTER</h1>
+        <div class="type-text">Aktiver Ordner: <b id="activeFolderName">Root</b></div>
+        <div class="grid">
+          <div class="card">
+            <h3>1 Webhook</h3>
+            <p>Webhook auswählen, neue hinzufügen, Nachricht bauen und als normale Nachricht oder Embed senden.</p>
+            <div class="panel-form">
+              <button type="button" onclick="openWebhookManager()">WEBHOOK AUSWÄHLEN</button>
+              <button type="button" onclick="openMessageBuilder()">NACHRICHT BAUEN</button>
+              <button type="button" onclick="sendToWebhooks()">AN AUSGEWÄHLTE SENDEN</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>2 Webhook Scan</h3>
+            <p>Zeigt die gespeicherten Webhooks aus dem aktuellen Ordner an.</p>
+            <button onclick="openWebhookScanner()">AKTUELLE WEBHOOKS SCANNEN</button>
+          </div>
+          <div class="card">
+            <h3>3 New Port</h3>
+            <p>Joke-Funktion mit Ladeanimation. Sieht echt aus, ändert aber nur die Anzeige.</p>
+            <div class="panel-form">
+              <select id="fakePort"><option value="1337">1337</option><option value="4040">4040</option><option value="7777">7777</option><option value="9090">9090</option><option value="31337">31337</option></select>
+              <button onclick="changeFakePort()">PORT WECHSELN</button>
+            </div>
+          </div>
+        </div>
+        <div id="terminal" class="terminal">$ system bereit...</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="settingsModal" class="modal-backdrop"><div class="modal">
+    <h2>Einstellungen</h2>
+    <div class="modal-row">
+      <input id="globalName" placeholder="Discord Name vom Webhook" />
+      <label>Hintergrundfarbe</label><input id="bgColor" type="color" />
+      <label>Hauptfarbe</label><input id="mainColor" type="color" />
+      <label>Textfarbe</label><input id="softColor" type="color" />
+    </div>
+    <div class="modal-actions"><button onclick="saveSettings()">SPEICHERN</button><button class="close-btn" onclick="closeModal('settingsModal')">SCHLIESSEN</button></div>
+  </div></div>
+
+  <div id="folderModal" class="modal-backdrop"><div class="modal">
+    <h2>Ordner</h2>
+    <div class="small-row"><input id="folderNameInput" placeholder="Ordnername, z.B. Hex" /><button onclick="createFolder()">ORDNER ERSTELLEN</button></div>
+    <div id="folderList" class="webhook-list"></div>
+    <div class="modal-actions"><button class="close-btn" onclick="closeModal('folderModal')">SCHLIESSEN</button></div>
+  </div></div>
+
+  <div id="webhookModal" class="modal-backdrop"><div class="modal">
+    <h2>Webhook auswählen</h2>
+    <div class="small-row"><input id="newWebhookName" placeholder="Name vom Webhook" /><input id="newWebhookUrl" type="url" placeholder="Discord Webhook-Link" /></div>
+    <div class="modal-actions"><button onclick="addWebhook()">HINZUFÜGEN</button><button class="close-btn" onclick="closeModal('webhookModal')">SCHLIESSEN</button></div>
+    <div id="webhookList" class="webhook-list"></div>
+  </div></div>
+
+  <div id="builderModal" class="modal-backdrop"><div class="modal">
+    <h2>Webhook Nachricht</h2>
+    <div class="modal-row">
+      <select id="messageMode"><option value="normal">Normale Nachricht</option><option value="embed">Embed Nachricht</option></select>
+      <input id="embedTitle" placeholder="Embed Titel, optional" />
+      <textarea id="messageText" placeholder="Nachricht eingeben"></textarea>
+      <label>Embed Farbe</label><input id="embedColor" type="color" value="#00ff7b" />
+    </div>
+    <div class="modal-actions"><button onclick="showPreview()">VORSCHAU ANSEHEN</button><button class="close-btn" onclick="closeModal('builderModal')">SCHLIESSEN</button></div>
+    <div id="preview" class="preview-box">Noch keine Vorschau.</div>
+  </div></div>
+
+  <div id="scanModal" class="modal-backdrop"><div class="modal">
+    <h2>Aktuelle Webhooks</h2>
+    <div class="modal-actions"><button onclick="scanSavedWebhooks()">ÜBERPRÜFEN</button><button class="close-btn" onclick="closeModal('scanModal')">SCHLIESSEN</button></div>
+    <div id="scanList" class="webhook-list"></div>
+  </div></div>
+
+  <script>
+    const defaultData = { settings:{ webhookName:'System Access', bg:'#020403', main:'#00ff7b', soft:'#b8ffd7' }, activeFolderId:'root', folders:[{ id:'root', name:'Root', webhooks:[], selected:[], message:{ mode:'normal', title:'', text:'', color:'#00ff7b' } }] };
+    let data = JSON.parse(localStorage.getItem('accessPanelData') || 'null') || defaultData;
+
+    function saveData(){ localStorage.setItem('accessPanelData', JSON.stringify(data)); }
+    function folder(){ return data.folders.find(f => f.id === data.activeFolderId) || data.folders[0]; }
+    function applySettings(){ document.documentElement.style.setProperty('--bg', data.settings.bg); document.documentElement.style.setProperty('--main', data.settings.main); document.documentElement.style.setProperty('--soft', data.settings.soft); document.documentElement.style.setProperty('--line', hexToRgba(data.settings.main,.42)); document.documentElement.style.setProperty('--glow', hexToRgba(data.settings.main,.24)); document.getElementById('activeFolderName').textContent = folder().name; }
+    function hexToRgba(hex,a){ const n=parseInt(hex.replace('#',''),16); return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`; }
+
+    const canvas = document.getElementById('matrix'), ctx = canvas.getContext('2d');
+    let width, height, columns, drops;
+    const chars = 'アァカサタナハマヤャラワガザダバパ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&';
+    function resize(){ width=canvas.width=innerWidth; height=canvas.height=innerHeight; columns=Math.floor(width/18); drops=Array(columns).fill(1); }
+    function drawMatrix(){ ctx.fillStyle='rgba(0,0,0,.075)'; ctx.fillRect(0,0,width,height); ctx.fillStyle=data.settings.main; ctx.font='18px monospace'; for(let i=0;i<drops.length;i++){ const t=chars[Math.floor(Math.random()*chars.length)]; ctx.fillText(t,i*18,drops[i]*18); if(drops[i]*18>height && Math.random()>.965)drops[i]=0; drops[i]++; } }
+    addEventListener('resize', resize); resize(); setInterval(drawMatrix, 42);
+
+    const intro='Initialisiere verschlüsselte Login-Sequenz...'; let index=0;
+    function typeIntro(){ const el=document.getElementById('typing'); if(index<=intro.length){ el.textContent=intro.slice(0,index)+(index%2?'_':'█'); index++; setTimeout(typeIntro,55+Math.random()*60); } else el.textContent=intro; } typeIntro();
+
+    document.getElementById('loginForm').addEventListener('submit', e => { e.preventDefault(); const pass=document.getElementById('password').value; const st=document.getElementById('loginStatus'); if(pass==='1111'){ st.className='status'; st.textContent='Zugriff erlaubt...'; setTimeout(()=>{ document.getElementById('loginWindow').classList.add('hidden'); document.getElementById('dashboard').classList.remove('hidden'); applySettings(); },650); } else { st.className='status error'; st.textContent='Zugriff verweigert.'; } });
+
+    const terminal=document.getElementById('terminal');
+    function log(line){ terminal.textContent+='\n'+line; terminal.scrollTop=terminal.scrollHeight; }
+    function openModal(id){ document.getElementById(id).classList.add('show'); }
+    function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+    function escapeHtml(v){ return String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;'); }
+    function validDiscordWebhook(url){ return url.startsWith('https://discord.com/api/webhooks/') || url.startsWith('https://discordapp.com/api/webhooks/'); }
+
+    function openSettings(){ document.getElementById('globalName').value=data.settings.webhookName; document.getElementById('bgColor').value=data.settings.bg; document.getElementById('mainColor').value=data.settings.main; document.getElementById('softColor').value=data.settings.soft; openModal('settingsModal'); }
+    function saveSettings(){ data.settings.webhookName=document.getElementById('globalName').value.trim() || 'System Access'; data.settings.bg=document.getElementById('bgColor').value; data.settings.main=document.getElementById('mainColor').value; data.settings.soft=document.getElementById('softColor').value; saveData(); applySettings(); log('$ einstellungen gespeichert.'); }
+
+    function openFolders(){ renderFolders(); openModal('folderModal'); }
+    function createFolder(){ const name=document.getElementById('folderNameInput').value.trim(); if(!name){ log('$ fehler: ordnername fehlt.'); return; } const f={ id:Date.now().toString(), name, webhooks:[], selected:[], message:{ mode:'normal', title:'', text:'', color:data.settings.main } }; data.folders.push(f); data.activeFolderId=f.id; document.getElementById('folderNameInput').value=''; saveData(); applySettings(); renderFolders(); log('$ ordner erstellt: '+name); }
+    function selectFolder(id){ data.activeFolderId=id; saveData(); applySettings(); renderFolders(); log('$ ordner geöffnet: '+folder().name); }
+    function renderFolders(){ const box=document.getElementById('folderList'); box.innerHTML=data.folders.map(f=>`<div class="folder-pill ${f.id===data.activeFolderId?'active':''}" onclick="selectFolder('${f.id}')">📁 <b>${escapeHtml(f.name)}</b> <span>${f.webhooks.length} Webhook(s)</span></div>`).join(''); }
+
+    function openWebhookManager(){ renderWebhookList(); openModal('webhookModal'); }
+    function addWebhook(){ const name=document.getElementById('newWebhookName').value.trim(); const url=document.getElementById('newWebhookUrl').value.trim(); if(!name||!url){ log('$ fehler: name und link fehlen.'); return; } if(!validDiscordWebhook(url)){ log('$ fehler: ungültiger discord-webhook-link.'); return; } const f=folder(); const item={ id:Date.now().toString(), name, url, port:'1337' }; f.webhooks.push(item); f.selected.push(item.id); saveData(); document.getElementById('newWebhookName').value=''; document.getElementById('newWebhookUrl').value=''; renderWebhookList(); applySettings(); log('$ webhook hinzugefügt: '+name); }
+    function removeWebhook(id){ const f=folder(); f.webhooks=f.webhooks.filter(w=>w.id!==id); f.selected=f.selected.filter(x=>x!==id); saveData(); renderWebhookList(); log('$ webhook entfernt.'); }
+    function toggleWebhook(id){ const f=folder(); f.selected=f.selected.includes(id)?f.selected.filter(x=>x!==id):[...f.selected,id]; saveData(); renderWebhookList(); }
+    function renderWebhookList(){ const f=folder(), box=document.getElementById('webhookList'); if(!f.webhooks.length){ box.innerHTML='<div class="webhook-item">Keine Webhooks in diesem Ordner.</div>'; return; } box.innerHTML=f.webhooks.map(w=>`<div class="webhook-item"><label><input type="checkbox" ${f.selected.includes(w.id)?'checked':''} onchange="toggleWebhook('${w.id}')" style="width:auto;margin-right:8px;" /><b>${escapeHtml(w.name)}</b></label><div>${escapeHtml(w.url)}</div><div>Port: ${escapeHtml(w.port || '1337')}</div><button onclick="removeWebhook('${w.id}')" style="margin-top:10px;">ENTFERNEN</button></div>`).join(''); }
+
+    function openMessageBuilder(){ const m=folder().message; document.getElementById('messageMode').value=m.mode; document.getElementById('embedTitle').value=m.title; document.getElementById('messageText').value=m.text; document.getElementById('embedColor').value=m.color; showPreview(); openModal('builderModal'); }
+    function syncMessage(){ const m=folder().message; m.mode=document.getElementById('messageMode').value; m.title=document.getElementById('embedTitle').value.trim(); m.text=document.getElementById('messageText').value.trim(); m.color=document.getElementById('embedColor').value; saveData(); }
+    ['messageMode','embedTitle','messageText','embedColor'].forEach(id=>setTimeout(()=>document.getElementById(id).addEventListener('input', syncMessage),0));
+    function showPreview(){ syncMessage(); const m=folder().message, preview=document.getElementById('preview'); if(m.mode==='embed'){ preview.style.borderLeftColor=m.color; preview.innerHTML=`<b>${escapeHtml(m.title || 'System Access')}</b><br>${escapeHtml(m.text || 'Keine Nachricht eingegeben.')}`; } else { preview.style.borderLeftColor=data.settings.main; preview.innerHTML=escapeHtml(m.text || 'Keine Nachricht eingegeben.'); } }
+    function getPayload(){ const m=folder().message; if(m.mode==='embed'){ return { username:data.settings.webhookName, embeds:[{ title:m.title || 'System Access', description:m.text || 'Keine Nachricht eingegeben.', color:parseInt(m.color.replace('#',''),16) }] }; } return { username:data.settings.webhookName, content:m.text || 'Keine Nachricht eingegeben.' }; }
+    async function sendToWebhooks(){ const f=folder(), selected=f.webhooks.filter(w=>f.selected.includes(w.id)); if(!selected.length){ log('$ fehler: kein webhook ausgewählt.'); return; } const payload=getPayload(); log('$ sende an '+selected.length+' webhook(s) im ordner '+f.name+'...'); const results=await Promise.allSettled(selected.map(w=>fetch(w.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}))); results.forEach((r,i)=>{ const name=selected[i].name; if(r.status==='fulfilled'&&r.value.ok) log('$ gesendet: '+name); else if(r.status==='fulfilled') log('$ fehler bei '+name+': status '+r.value.status); else log('$ verbindungsfehler bei '+name+': '+r.reason.message); }); }
+
+    function openWebhookScanner(){ renderScanList('wartet'); openModal('scanModal'); }
+    function renderScanList(text){ const f=folder(), box=document.getElementById('scanList'); if(!f.webhooks.length){ box.innerHTML='<div class="webhook-item">Keine Webhooks in diesem Ordner.</div>'; return; } box.innerHTML=f.webhooks.map(w=>`<div class="webhook-item"><b>${escapeHtml(w.name)}</b><br>Link: ${escapeHtml(w.url)}<br>Status: ${text}<br>Port: ${escapeHtml(w.port || '1337')}</div>`).join(''); }
+    function scanSavedWebhooks(){ const f=folder(); log('$ aktuelle webhooks scannen...'); renderScanList('scan läuft...'); setTimeout(()=>{ document.getElementById('scanList').innerHTML=f.webhooks.map(w=>`<div class="webhook-item"><b>${escapeHtml(w.name)}</b><br>Link: ${escapeHtml(w.url)}<br>Status: ${validDiscordWebhook(w.url)?'aktiv aussehender webhook':'ungültig'}<br>Port: ${escapeHtml(w.port || '1337')}</div>`).join(''); log('$ scan abgeschlossen. webhooks gefunden: '+f.webhooks.length); },1100); }
+    function changeFakePort(){ const port=document.getElementById('fakePort').value, f=folder(); log('$ port wechsel wird vorbereitet...'); ['[▒▒▒▒▒▒▒▒▒▒] 0%','[██▒▒▒▒▒▒▒▒] 20%','[████▒▒▒▒▒▒] 40%','[██████▒▒▒▒] 60%','[████████▒▒] 80%','[██████████] 100%'].forEach((s,i)=>setTimeout(()=>log('$ port-loader '+s),i*260)); setTimeout(()=>{ f.webhooks=f.webhooks.map(w=>({...w,port})); saveData(); log('$ neuer port aktiv: '+port); },1700); }
+
+    applySettings();
+  </script>
+</body>
+</html>
